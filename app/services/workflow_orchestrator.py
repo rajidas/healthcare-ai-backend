@@ -1,12 +1,26 @@
 from app.agents.intent_agent import intent_agent
+from app.agents.conversation_agent import conversation_agent
+from app.agents.emergency_agent import emergency_agent
+
 from app.services.session_manager import session_manager
 from app.services.question_manager import question_manager
-from app.services.gemini_service import gemini_service
 from app.services.doctor_service import doctor_service
 
 class WorkflowOrchestrator:
 
     def process(self,session_id:str,message:str):
+        # Step 0: Emergency Detection
+        emergency_result = emergency_agent.detect(message)
+        if emergency_result["is_emergency"]:
+            return{
+                "reply":emergency_agent.get_emergency_response(),
+                "completed":True,
+                "emergency":True,
+                "emergency_signals":emergency_result["matched_patterns"],
+                "session":session_manager.get(session_id)
+            }
+            
+
         # Step 1: Load session.
         session = session_manager.get(session_id)
 
@@ -25,6 +39,7 @@ class WorkflowOrchestrator:
             return{
                 "reply":next_question,
                 "completed": False,
+                "emergency":False,
                 "session":session
             }
       # Step 6 : Doctor Search
@@ -62,46 +77,19 @@ class WorkflowOrchestrator:
                     f"in {session.get('location')}."
                 ),
                 "completed": True,
+                "emergency":False,
                 "doctors": doctor_list,
                 "session": session
             }
 
-       # Step 7: Everything collected -> Ask Gemini for final assistant. 
-        prompt = f"""
-You are a healthcare assistant.
-
-Collected Information:
-
-Symptoms:
-{session.get("symptoms")}
-
-Specialist:
-{session.get("specialist")}
-
-Duration:
-{session.get("duration")}
-
-Severity:
-{session.get("severity")}
-
-Age:
-{session.get("age")}
-
-Gender:
-{session.get("gender")}
-
-Location:
-{session.get("location")}
-
-Provide a short mediacal summery and recommend the next step.
-Do NOT ask any more questions.
-"""
-        answer = gemini_service.generate_text(prompt)
-
-        return{
+       # Step 7: Coversation Agent
+        answer = conversation_agent.generate_reponse(session,doctors)
+        return {
             "reply":answer,
-            "completed": True,
+            "completed":True,
+            "emergency":False,
+            "doctors":doctors,
             "session":session
-        } 
+        }
 
 workflow_orchestrator = WorkflowOrchestrator()    
