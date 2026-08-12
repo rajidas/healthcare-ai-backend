@@ -1,0 +1,33 @@
+ENV 
+APP_NAME=Healthcare AI Backend
+APP_VERSION=1.0.0
+
+HOST=0.0.0.0
+PORT=8000
+
+DEBUG=true
+
+GEMINI_API_KEY=API_KEY
+GEMINI_MODEL=MODEL
+------------
+COMMEND:
+for the first time:
+cd healthcare-ai-backend
+          |  
+Python -m venv venv 
+(create virtual environment, The python -m venv venv command is needed only once when creating the project)
+            |
+Venv\Script\activate
+(Activate the virtual environment)
+                |
+python -m pip install --default-timeout=300 -r requirements.txt (install dependency)
+                |
+uvicorn app.main:app --reload (Run the project , --reload for watch changes and reload the server)
+
+Every Time:
+cd healthcare-ai-backend
+venv\Scripts\activate
+uvicorn app.main:app --reload
+------------
+Swager UI : http://localhost:8000/docs
+API docs(ReDoc): http://localhost:8000/redoc
