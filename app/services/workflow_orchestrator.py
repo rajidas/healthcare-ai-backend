@@ -1,6 +1,6 @@
 from app.agents.intent_agent import intent_agent
-from app.agents.conversation_agent import conversation_agent
 from app.agents.emergency_agent import emergency_agent
+from app.agents.conversation_agent import conversation_agent
 
 from app.services.session_manager import session_manager
 from app.services.question_manager import question_manager
@@ -10,14 +10,15 @@ class WorkflowOrchestrator:
 
     def process(self,session_id:str,message:str):
         # Step 0: Emergency Detection
-        emergency_result = emergency_agent.detect(message)
-        if emergency_result["is_emergency"]:
+        emergency_result = emergency_agent.check(message)
+        if emergency_result.get("is_emergency",False):
             return{
-                "reply":emergency_agent.get_emergency_response(),
+                "reply":emergency_result["message"],
                 "completed":True,
                 "emergency":True,
-                "emergency_signals":emergency_result["matched_patterns"],
-                "session":session_manager.get(session_id)
+                "severity":emergency_result["severity"],
+                "reason":emergency_result["reason"],
+                "recommended_action":emergency_result["recommended_action"]
             }
             
 
@@ -42,54 +43,61 @@ class WorkflowOrchestrator:
                 "emergency":False,
                 "session":session
             }
-      # Step 6 : Doctor Search
-        if session.get("specialist") and session.get("location"):
-
+        # Step 6 : Doctor Search
+        specialist = session.get("specialist")
+        location = session.get("location")
+        doctors = []
+        if specialist and location:        
             doctors = doctor_service.search_doctors(
-                location=session.get("location"),
-                specialist=session.get("specialist")
+                location=location,
+                specialist=specialist
             )
 
-            if not doctors:
-                return {
-                    "reply": f"Sorry, I could not find any {session.get('specialist')} in {session.get('location')}.",
-                    "completed": True,
-                    "doctors": [],
-                    "session": session
-                }
-
-            doctor_list = [
-                {
-                    "doctor": doctor["name"],
-                    "specialist": doctor["specialist"],
-                    "hospital": doctor["hospital"],
-                    "address": doctor["address"],
-                    "timing": doctor["timing"],
-                    "phone": doctor["phone"]
-                }
-                for doctor in doctors
-            ]
-
-            return {
-                "reply": (
-                    f"I found {len(doctors)} "
-                    f"{session.get('specialist')} doctor(s) "
-                    f"in {session.get('location')}."
+        #step 7: No Doctors Found
+        if specialist and location and not doctors:
+            return{
+                "reply":(
+                    f"Sorry, I could not find any "
+                    f"{specialist} doctors in {location}"
                 ),
                 "completed": True,
-                "emergency":False,
-                "doctors": doctor_list,
+                "emergency": False,
+                "doctors": [],
                 "session": session
-            }
+            }    
 
-       # Step 7: Coversation Agent
-        answer = conversation_agent.generate_reponse(session,doctors)
-        return {
+        # Step 8: Build Doctor Response
+        if doctors:
+            doctor_names = ", ".join(doctor.get("name","Unknown Doctor") for doctor in doctors)
+            answer = (
+                f"I found {len(doctors)} {specialist} doctor(s) "
+                f"in {location}: {doctor_names}."
+            )
+        else:
+            answer = (
+                f"Sorry, I could not find any {specialist} "
+                f"doctors in {location}."
+            )
+
+        # Step 9: Build Doctor List
+        doctor_list = []
+        for doctor in doctors:
+            doctor_list.append({
+                "doctor": doctor.get("name"),
+                "specialist": doctor.get("specialist"),
+                "hospital": doctor.get("hospital"),
+                "address": doctor.get("address"),
+                "timing": doctor.get("timing"),
+                "phone": doctor.get("phone")
+            })
+
+        #Step 10: Final Response
+        return{
             "reply":answer,
-            "completed":True,
-            "emergency":False,
-            "doctors":doctors,
-            "session":session
+            "completed": True,
+            "emergency": False,
+            "doctors": doctor_list,
+            "session": session
         }
 
 workflow_orchestrator = WorkflowOrchestrator()    

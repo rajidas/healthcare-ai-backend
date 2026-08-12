@@ -1,112 +1,105 @@
+import json
+from app.services.gemini_service import gemini_service
+
+EMERGENCY_PROMPT = """
+You are an emergency medical triage assistant.
+
+Your job is ONLY to identify whether the user's message may describe a medical emergency.
+
+You are not a doctor and must NOT diagnose the patient.
+
+Consider emergency warning signs such as:
+- severe chest pain or pressure
+- difficulty breathing or severe shortness of breath
+- unconsciousness or loss of consciousness 
+- sudden weekness or paralysis
+- difficulty speaking
+- severe bleeding
+- seizure
+- severe allergic reaction
+- blue lips or face
+- suspected stroke
+- suspected heart attack
+- severe trauma
+- poisoning or overdose
+- suicidal/self-harm emergency
+- any situation where immediate medical attention may be required
+
+Return ONLY valid JSON
+
+Format:
+
+{
+    "is_emergency": true,
+    "severity": "critical"
+    "reason": "Brief explanation",
+    "recommended_action": "Immediate emergency medical attention",
+    "message": "Short safety message for the patient"
+}
+
+If the situation does not appear to bean emergency:
+
+{
+    "is_emergency": false,
+    "severity": "normal",
+    "reason": "No obvious emergency warning sign detected"
+    "recommended_action": "Continue normal healthcare assessment",
+    "message":""
+}
+
+Severity must be one of:
+
+"critical"
+"high"
+"normal"
+
+Never provide a dignoseis.
+Never tell the user that they defintely have a diasease.
+"""
+
 class EmergencyAgent:
-    # High-risk symptoms that should trigger immediate
-    # Emergency guidance
-    EMERGENCY_PATTERNS = [
-        "severe chest pain",
-        "chest pain",
-        "pressure in chest",
-        "tightness in chest",
+    def check(self, message:str) -> dict:
+        prompt = f"""
+{EMERGENCY_PROMPT}
 
-        "difficulty breathing",
-        "difficulty in breathing",
-        "shortness of breath",
-        "cannot breath",
-        "cant't breath",
-        "unable to breath",
+Patient message:
+{message}
+"""
 
-        "severe bleeding",
-        "heavy bleeding",
-        "uncontrolled bleeding",
+        response = gemini_service.generate_text(prompt)
+        return self._parse_response(response)
 
-        "unconscious",
-        "unresponsive",
-        "not responding",
+    def _parse_response(self, response:str) -> dict:
+        try:
+            result = json.loads(response)
 
-        "fainted",
-        "fainting",
-
-        "seizure",
-        "convulsion",
-
-        "stroke",
-        "face drooping",
-        "slurred speech",
-        "unable to speak",
-
-        "paralysis",
-        "sudden weakness",
-
-        "severe allergic reaction",
-        "anaphylaxis",
-
-        "blue lips",
-        "turning blue",
-
-        "poisoning",
-        "overdose",
-
-        "suicidal",
-        "suicide attempt",
-
-        "severe burn",
-        "major burn",
-
-        "coughing blood",
-        "vomiting blood",
-
-        "severe abdominal pain"
-    ]
-
-    def detect(self,message:str) -> dict:
-        """
-        Detect obvious emergency/red-flag symptoms.
-
-        Return:{
-            "is_emergency":bool,
-            "matched_patterns":list[str]
-        }
-        """
-        if not message:
             return{
-                "is_emergency":False,
-                "matched_patterns":[]
+                "is_emergency": bool(result.get("is_emergency",False)),
+                "severity": result.get(
+                    "severity",
+                    "normal"
+                ),
+                "reason": result.get(
+                    "reason",
+                    ""
+                ),
+                "recommended_action":result.get(
+                    "recommended_action",
+                    ""
+                ),
+                "message":result.get(
+                    "message",
+                    ""
+                )
             }
-        text = message.lower().strip()
-        matched_patterns = []
+        except (json.JSONDecodeError,TypeError):
+            # Safe fallback
+            return{
+                "is_emergency": False,
+                "severity": "normal",
+                "reason": "",
+                "recommended_action": "",
+                "message": ""
+            }
 
-        patterns = sorted(
-            self.EMERGENCY_PATTERNS,
-            key=len,
-            reverse=True
-        )
-
-        for pattern in patterns:
-
-            if pattern in text:
-
-                # Skip if already covered by a longer match
-                if any(
-                    pattern in existing and pattern != existing
-                    for existing in matched_patterns
-                ):
-                    continue
-
-                matched_patterns.append(pattern)
-
-        return {
-            "is_emergency": len(matched_patterns) > 0,
-            "matched_patterns": matched_patterns
-        }
-
-    def get_emergency_response(self) -> str:
-        return (
-            "This may require urgent medical attention. "
-            "Please seek emergency medical care immediately or "
-            "connect your local emergency medical service. "
-            "If possible, do not stay alone and ask someone nearby "
-            "to help you get medical assistance. "
-            "I cannot diagnose or determine the severity of an emergency "
-            "through chat."
-        )        
-
-emergency_agent = EmergencyAgent()    
+emergency_agent = EmergencyAgent()        
