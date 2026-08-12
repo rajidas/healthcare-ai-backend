@@ -6,98 +6,196 @@ from app.services.session_manager import session_manager
 from app.services.question_manager import question_manager
 from app.services.doctor_service import doctor_service
 
+
 class WorkflowOrchestrator:
 
-    def process(self,session_id:str,message:str):
-        # Step 0: Emergency Detection
-        emergency_result = emergency_agent.check(message)
-        if emergency_result.get("is_emergency",False):
-            return{
-                "reply":emergency_result["message"],
-                "completed":True,
-                "emergency":True,
-                "severity":emergency_result["severity"],
-                "reason":emergency_result["reason"],
-                "recommended_action":emergency_result["recommended_action"]
-            }
-            
+    def process(self, session_id: str, message: str):
 
-        # Step 1: Load session.
+        # --------------------------------------------------
+        # Step 1: Load Session
+        # --------------------------------------------------
         session = session_manager.get(session_id)
 
-        # Step 2: Detect intent.
-        intent = intent_agent.classify(message, session)
+        # --------------------------------------------------
+        # Step 2: Detect Intent
+        # --------------------------------------------------
+        intent = intent_agent.classify(
+            message,
+            session
+        )
 
-        # Step 3: Update session.
-        session = session_manager.update(session_id,intent)
+        # --------------------------------------------------
+        # Step 3: Update Session
+        # --------------------------------------------------
+        session = session_manager.update(
+            session_id,
+            intent
+        )
 
-        # Step 4: Find missing information.
-        session = question_manager.calculate_missing_from_session(session)
+        # --------------------------------------------------
+        # Step 4: Emergency Detection
+        # --------------------------------------------------
+        emergency_result = emergency_agent.check(message)
 
-        # Step 5: Ask next question if anything is missing.
-        next_question = question_manager.next_question(session)
-        if next_question:
-            return{
-                "reply":next_question,
-                "completed": False,
-                "emergency":False,
-                "session":session
+        if emergency_result.get("is_emergency"):
+
+            session["emergency"] = True
+
+            
+
+        # --------------------------------------------------
+        # Step 5: Continue Existing Emergency Flow
+        # --------------------------------------------------
+        if session.get("emergency"):
+
+            location = session.get("location")
+
+            if not location:
+
+                return {
+                    "reply": (
+                        "This may require immediate medical attention.\n\n"
+                        "Please share your current location "
+                        "so I can find nearby emergency hospitals."
+                    ),
+                    "completed": False,
+                    "emergency": True,
+                    "session": session
+                }
+
+            hospitals = doctor_service.search_doctors(
+                location=location,
+                specialist="emergency"
+            )
+
+            hospital_list = []
+
+            for hospital in hospitals[:5]:
+
+                hospital_list.append({
+                    "name": hospital.get("name"),
+                    "address": hospital.get("address"),
+                    "phone": hospital.get("phone"),
+                    "distance_km": hospital.get("distance_km")
+                })
+
+            session["emergency"] = False
+            
+            return {
+                "reply": (
+                    f"I found {len(hospital_list)} nearby hospitals "
+                    f"near {location}. "
+                    "Please seek medical attention immediately."
+                ),
+                "completed": True,
+                "emergency": True,
+                "hospitals": hospital_list,
+                "session": session
             }
-        # Step 6 : Doctor Search
+        
+
+        # --------------------------------------------------
+        # Step 6: Missing Information Check
+        # --------------------------------------------------
+        session = question_manager.calculate_missing_from_session(
+            session
+        )
+
+        next_question = question_manager.next_question(session)
+
+        if next_question:
+
+            return {
+                "reply": next_question,
+                "completed": False,
+                "emergency": False,
+                "session": session
+            }
+
+        # --------------------------------------------------
+        # Step 7: Doctor Search
+        # --------------------------------------------------
         specialist = session.get("specialist")
         location = session.get("location")
+
         doctors = []
-        if specialist and location:        
+
+        if specialist and location:
+
             doctors = doctor_service.search_doctors(
                 location=location,
                 specialist=specialist
             )
 
-        #step 7: No Doctors Found
+        # --------------------------------------------------
+        # Step 8: No Results
+        # --------------------------------------------------
         if specialist and location and not doctors:
-            return{
-                "reply":(
-                    f"Sorry, I could not find any "
-                    f"{specialist} doctors in {location}"
+
+            return {
+                "reply": (
+                    f"Sorry, I could not find "
+                    f"{specialist} facilities near {location}."
                 ),
                 "completed": True,
                 "emergency": False,
                 "doctors": [],
                 "session": session
-            }    
+            }
 
-        # Step 8: Build Doctor Response
+        # --------------------------------------------------
+        # Step 9: Build Response
+        # --------------------------------------------------
         if doctors:
-            doctor_names = ", ".join(doctor.get("name","Unknown Doctor") for doctor in doctors)
+
+            response_lines = []
+
+            for idx, doctor in enumerate(doctors[:10], start=1):
+
+                response_lines.append(
+                    f"""
+{idx}. {doctor.get('name')}
+
+Address: {doctor.get('address')}
+Phone: {doctor.get('phone')}
+Distance: {doctor.get('distance_km')} km
+"""
+                )
+
             answer = (
-                f"I found {len(doctors)} {specialist} doctor(s) "
-                f"in {location}: {doctor_names}."
-            )
-        else:
-            answer = (
-                f"Sorry, I could not find any {specialist} "
-                f"doctors in {location}."
+                f"Found {len(doctors)} {specialist} facilities near {location}."
             )
 
-        # Step 9: Build Doctor List
+        else:
+
+            answer = (
+                "I couldn't find matching facilities."
+            )
+
+        # --------------------------------------------------
+        # Step 10: Response Payload
+        # --------------------------------------------------
         doctor_list = []
-        for doctor in doctors:
+
+        for doctor in doctors[:10]:
+
             doctor_list.append({
-                "doctor": doctor.get("name"),
-                "specialist": doctor.get("specialist"),
-                "hospital": doctor.get("hospital"),
+                "doctor_name": doctor.get("doctor_name", ""),
+                "specialist": specialist,
+                "hospital_chamber": doctor.get("name"),
                 "address": doctor.get("address"),
-                "timing": doctor.get("timing"),
-                "phone": doctor.get("phone")
+                "phone": doctor.get("phone"),
+                "website": doctor.get("website"),
+                "distance_km": doctor.get("distance_km")
             })
 
-        #Step 10: Final Response
-        return{
-            "reply":answer,
+        return {
+            "reply": answer,
             "completed": True,
             "emergency": False,
             "doctors": doctor_list,
             "session": session
         }
 
-workflow_orchestrator = WorkflowOrchestrator()    
+
+workflow_orchestrator = WorkflowOrchestrator()

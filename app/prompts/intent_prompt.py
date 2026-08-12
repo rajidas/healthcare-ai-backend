@@ -70,7 +70,6 @@ appointment > doctor_search > symptom_analysis > location > greeting > general_c
 Extraction Rules:
 
 Extract whenever mentioned:
-
 - symptoms
 - age
 - gender
@@ -78,6 +77,29 @@ Extract whenever mentioned:
 - severity
 - location
 - specialist
+
+Location Extraction Rules:
+
+Extract location from doctor search requests.
+
+Examples:
+
+"Need cardiologist in New Town Kolkata"
+location = "New Town Kolkata"
+specialist = "cardiologist"
+
+"Find dermatologist near Salt Lake"
+location = "Salt Lake"
+specialist = "dermatologist"
+
+"Neurologist in Bangalore"
+location = "Bangalore"
+specialist = "neurologist"
+
+When specialist and location are present in the same sentence,
+extract both.
+
+Do not ask for location if location was already provided.
 
 Never guess missing values.
 
@@ -132,10 +154,14 @@ Add any missing required fields to missing_information.
 For doctor_search:
 
 Required:
+- specialist
 - location
 
-If location is missing:
-add "location" to missing_information.
+If specialist missing:
+add "specialist"
+
+If location missing:
+add "location"
 
 For other intents:
 
@@ -239,6 +265,32 @@ Output:
   "missing_information":["location"],
   "response":"I can help you find a neurologist. Which city or area are you looking in?"
 }
+
+Normalize specialist terms:
+
+heart doctor -> cardiologist
+heart specialist -> cardiologist
+cardiology -> cardiologist
+skin doctor -> dermatologist
+skin specialist -> dermatologist
+dermatology -> dermatologist
+child doctor -> pediatrician
+children doctor -> pediatrician
+kid doctor -> pediatrician
+
+Common Symptom Mapping:
+
+itching -> dermatologist
+skin rash -> dermatologist
+chest pain -> cardiologist
+palpitations -> cardiologist
+migraine -> neurologist
+headache -> neurologist
+joint pain -> orthopedician
+eye pain -> ophthalmologist
+
+When sufficient symptom information exists,
+populate specialist if medically appropriate.
 
 Response Rules:
 
