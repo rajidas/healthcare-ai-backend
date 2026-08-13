@@ -6,6 +6,11 @@ from app.services.session_manager import session_manager
 from app.services.question_manager import question_manager
 from app.services.doctor_service import doctor_service
 
+from app.exceptions import (
+    GeocodeError,
+    OverpassError
+)
+
 
 class WorkflowOrchestrator:
 
@@ -59,14 +64,52 @@ class WorkflowOrchestrator:
                         "so I can find nearby emergency hospitals."
                     ),
                     "completed": False,
-                    "emergency": True,
-                    "session": session
+                    "emergency": True                    
                 }
 
-            hospitals = doctor_service.search_doctors(
-                location=location,
-                specialist="emergency"
-            )
+            try:
+
+                hospitals = doctor_service.search_doctors(
+                    location=location,
+                    specialist="emergency"
+                )
+
+            except GeocodeError:
+
+                return {
+                    "reply": (
+                        "I am unable to access the location service right now. "
+                        "Please try again later or proceed to the nearest hospital."
+                    ),
+                    "completed": True,
+                    "emergency": True
+                }
+
+            except OverpassError:
+
+                return {
+                    "reply": (
+                        "You may require urgent medical attention, but I am unable "
+                        "to retrieve nearby hospitals at the moment due to high "
+                        "traffic or a network issue. Please contact local emergency "
+                        "services or visit the nearest hospital immediately."
+                    ),
+                    "completed": True,
+                    "emergency": True
+                }
+
+            except Exception:
+
+                return {
+                    "reply": (
+                        "An unexpected error occurred while searching for nearby "
+                        "hospitals. Please contact emergency services or visit the "
+                        "nearest hospital immediately."
+                    ),
+                    "completed": True,
+                    "emergency": True
+                }
+
 
             hospital_list = []
 
@@ -122,10 +165,46 @@ class WorkflowOrchestrator:
 
         if specialist and location:
 
-            doctors = doctor_service.search_doctors(
-                location=location,
-                specialist=specialist
-            )
+            try:
+
+                doctors = doctor_service.search_doctors(
+                    location=location,
+                    specialist=specialist
+                )
+
+            except GeocodeError:
+
+                return {
+                    "reply": (
+                        "I'm unable to access the location service right now. "
+                        "Please try again later."
+                    ),
+                    "completed": True,
+                    "emergency": False
+                }
+
+            except OverpassError:
+
+                return {
+                    "reply": (
+                        "Doctor and hospital search is currently unavailable "
+                        "due to high traffic or a network issue. "
+                        "Please try again in a few minutes."
+                    ),
+                    "completed": True,
+                    "emergency": False
+                }
+
+            except Exception:
+
+                return {
+                    "reply": (
+                        "An unexpected error occurred while searching for "
+                        "healthcare facilities. Please try again later."
+                    ),
+                    "completed": True,
+                    "emergency": False
+                }
 
         # --------------------------------------------------
         # Step 8: No Results

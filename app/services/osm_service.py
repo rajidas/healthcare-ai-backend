@@ -1,6 +1,10 @@
 import math
 import requests
-from typing import List, Optional
+
+from app.exceptions import (
+    GeocodeError,
+    OverpassError
+)
 
 
 class OSMService:
@@ -12,9 +16,10 @@ class OSMService:
         "User-Agent": "HealthcareAssistant/1.0"
     }
 
-    def geocode(self, location: str) -> Optional[dict]:
+    def geocode(self, location: str):
 
         try:
+
             response = requests.get(
                 self.NOMINATIM_URL,
                 params={
@@ -23,7 +28,7 @@ class OSMService:
                     "limit": 1
                 },
                 headers=self.HEADERS,
-                timeout=10,
+                timeout=60,
                 verify=False
             )
 
@@ -32,7 +37,9 @@ class OSMService:
             results = response.json()
 
             if not results:
-                return None
+                raise GeocodeError(
+                    f"Location not found: {location}"
+                )
 
             return {
                 "lat": float(results[0]["lat"]),
@@ -41,16 +48,16 @@ class OSMService:
             }
 
         except Exception as ex:
-            print(f"Geocode Error: {ex}")
-            return None
+
+            raise GeocodeError(str(ex))
 
     def calculate_distance(
         self,
-        lat1: float,
-        lon1: float,
-        lat2: float,
-        lon2: float
-    ) -> float:
+        lat1,
+        lon1,
+        lat2,
+        lon2
+    ):
 
         r = 6371
 
@@ -71,7 +78,7 @@ class OSMService:
 
         return round(r * c, 2)
 
-    def run_overpass_query(self, query: str) -> dict:
+    def run_overpass_query(self, query: str):
 
         try:
 
@@ -79,7 +86,7 @@ class OSMService:
                 self.OVERPASS_URL,
                 data=query,
                 headers=self.HEADERS,
-                timeout=30,
+                timeout=60,
                 verify=False
             )
 
@@ -89,8 +96,7 @@ class OSMService:
 
         except Exception as ex:
 
-            print(f"Overpass Error: {ex}")
-            return {}
+            raise OverpassError(str(ex))
 
     def find_hospitals(
         self,
@@ -137,10 +143,6 @@ out center tags;
             radius
         )
 
-        hospitals.sort(
-            key=lambda x: x.get("distance_km", 9999)
-        )
-
         return hospitals[:10]
 
     def find_specialist_facilities(
@@ -151,9 +153,7 @@ out center tags;
         radius: int = 10000
     ):
 
-        specialist = specialist.lower()
-
-        specialty_map = {
+        speciality_map = {
             "cardiologist": "cardiology",
             "dermatologist": "dermatology",
             "neurologist": "neurology",
@@ -162,9 +162,9 @@ out center tags;
             "orthopedician": "orthopaedics"
         }
 
-        osm_specialty = specialty_map.get(
-            specialist,
-            specialist
+        osm_speciality = speciality_map.get(
+            specialist.lower(),
+            specialist.lower()
         )
 
         query = f"""
@@ -173,17 +173,17 @@ out center tags;
 (
   node
     ["healthcare"="doctor"]
-    ["healthcare:speciality"="{osm_specialty}"]
+    ["healthcare:speciality"="{osm_speciality}"]
     (around:{radius},{lat},{lon});
 
   way
     ["healthcare"="doctor"]
-    ["healthcare:speciality"="{osm_specialty}"]
+    ["healthcare:speciality"="{osm_speciality}"]
     (around:{radius},{lat},{lon});
 
   relation
     ["healthcare"="doctor"]
-    ["healthcare:speciality"="{osm_specialty}"]
+    ["healthcare:speciality"="{osm_speciality}"]
     (around:{radius},{lat},{lon});
 );
 
@@ -198,20 +198,13 @@ out center tags;
             lon
         )
 
-        if facilities:
-            return facilities
-
-        return self.find_hospitals(
-            lat,
-            lon,
-            radius
-        )
+        return facilities
 
     def _parse_facilities(
         self,
-        data: dict,
-        source_lat: float,
-        source_lon: float
+        data,
+        source_lat,
+        source_lon
     ):
 
         facilities = []
@@ -233,13 +226,6 @@ out center tags;
             if lat is None or lon is None:
                 continue
 
-            distance = self.calculate_distance(
-                source_lat,
-                source_lon,
-                lat,
-                lon
-            )
-
             facilities.append({
                 "name": tags.get(
                     "name",
@@ -257,9 +243,12 @@ out center tags;
                     "website",
                     tags.get("contact:website", "")
                 ),
-                "lat": lat,
-                "lon": lon,
-                "distance_km": distance
+                "distance_km": self.calculate_distance(
+                    source_lat,
+                    source_lon,
+                    lat,
+                    lon
+                )
             })
 
         facilities.sort(
