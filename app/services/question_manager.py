@@ -5,8 +5,7 @@ QUESTION_MAP = {
     "age":"May I know your age?",
     "gender":"What is your gender?",
     "severity":"How severe are you symptoms?(Mild,Moderate or Severe)",
-    "location":"Which city or area are you currently located?",
-    "specialist": "Which type of specialist doctor are you looking for?"
+    "location":"Which city or area are you currently located?"
 }
 
 class QuestionManager:
@@ -36,9 +35,6 @@ class QuestionManager:
 
         elif intent.intent.value == "doctor_search":
 
-            if not intent.specialist and not intent.symptoms:
-                missing.append("specialist")
-
             if not intent.location:
                 missing.append("location")
 
@@ -51,41 +47,28 @@ class QuestionManager:
         missing = []
 
         if session.get("specialist"):
-
             if session.get("location") is None:
                 missing.append("location")
-                
-            session["missing_information"] = missing
-            return session
-
-        if session.get("emergency"):
-
-            if session.get("location") is None:
-                missing.append("location")
-
             session["missing_information"] = missing
             return session
 
         if session.get("symptoms"):
-
-            if session.get("location") is None:
-                missing.append("location")
-
             if session.get("duration") is None:
                 missing.append("duration")
-
             if session.get("age") is None:
                 missing.append("age")
-
             if session.get("gender") is None:
                 missing.append("gender")
-
             if session.get("severity") is None:
                 missing.append("severity")
+            if session.get("location") is None:
+                missing.append("location")
 
             session["missing_information"] = missing
             return session
 
+        session["missing_information"] = missing
+        return session
 
     def next_question(self,session:dict):
         self.calculate_missing_from_session(session)

@@ -9,7 +9,6 @@ class IntentType(str,Enum):
     GENERAL_CHAT = "general_chat"
     GREETING = "greeting"
     UNKNOWN = "unknown"
-    EMERGENCY = "emergency"
 
 class IntentResult(BaseModel):
     intent: IntentType

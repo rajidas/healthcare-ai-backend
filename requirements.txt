@@ -4,4 +4,3 @@ google-genai
 python-dotenv
 pydantic
 pydantic-settings
-requests
