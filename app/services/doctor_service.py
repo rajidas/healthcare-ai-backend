@@ -1,10 +1,5 @@
 from app.services.osm_service import osm_service
 
-from app.exceptions import (
-    GeocodeError,
-    OverpassError
-)
-
 
 class DoctorService:
 
@@ -14,40 +9,39 @@ class DoctorService:
         specialist: str = None
     ):
 
-        try:
+        geo = osm_service.geocode(location)
 
-            geo = osm_service.geocode(location)
+        if not geo:
+            return []
 
-            lat = geo["lat"]
-            lon = geo["lon"]
+        lat = geo["lat"]
+        lon = geo["lon"]
 
-            if specialist == "emergency":
+        # Emergency Search
+        if specialist == "emergency":
 
-                return osm_service.find_emergency_hospitals(
-                    lat,
-                    lon
-                )
-
-            if specialist:
-
-                facilities = (
-                    osm_service.find_specialist_facilities(
-                        lat,
-                        lon,
-                        specialist
-                    )
-                )
-
-                if facilities:
-                    return facilities
-
-            return osm_service.find_hospitals(
+            return osm_service.find_emergency_hospitals(
                 lat,
                 lon
             )
 
-        except (GeocodeError, OverpassError):
-            raise
+        # Specialist Search
+        if specialist:
+
+            facilities = osm_service.find_specialist_facilities(
+                lat,
+                lon,
+                specialist
+            )
+
+            if facilities:
+                return facilities
+
+        # Fallback
+        return osm_service.find_hospitals(
+            lat,
+            lon
+        )
 
 
 doctor_service = DoctorService()
